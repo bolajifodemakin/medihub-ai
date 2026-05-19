@@ -1,0 +1,713 @@
+import { useState, useRef, useEffect, useCallback } from "react";
+
+const T = {
+  teal:"#00C9A7", tealDim:"#00C9A712", tealGlow:"#00C9A740",
+  dark:"#0d1117", card:"#161b22", card2:"#1c2128",
+  border:"#2d333b", text:"#cdd9e5", muted:"#768390",
+  red:"#f87171", redDim:"#3a1a1a", green:"#4ade80", greenDim:"#1a3a2a",
+  amber:"#fbbf24", amberDim:"#3a2a00", gold:"#f59e0b",
+};
+
+const PAYSTACK_PUBLIC_KEY = "pk_test_YOUR_KEY_HERE";
+
+const PLANS = [
+  { id:"weekly",  label:"Weekly",  amount:50000,   display:"₦500",    checks:50,  perCheck:"₦10/check",   badge:null,         color:T.teal },
+  { id:"monthly", label:"Monthly", amount:150000,  display:"₦1,500",  checks:999, perCheck:"Unlimited ✓", badge:"BEST VALUE", color:T.gold },
+  { id:"yearly",  label:"Yearly",  amount:1200000, display:"₦12,000", checks:999, perCheck:"₦1,000/mo",  badge:"SAVE 33%",   color:"#a78bfa" },
+];
+
+const FREE_CHECKS = 3;
+
+const LANGUAGES = [
+  {code:"en-NG",label:"English (Nigeria)",flag:"🇳🇬"},
+  {code:"yo",   label:"Yoruba",           flag:"🇳🇬"},
+  {code:"ha",   label:"Hausa",            flag:"🇳🇬"},
+  {code:"ig",   label:"Igbo",             flag:"🇳🇬"},
+  {code:"en-US",label:"English (US)",     flag:"🇺🇸"},
+  {code:"fr-FR",label:"Français",         flag:"🇫🇷"},
+  {code:"ar-SA",label:"العربية",          flag:"🇸🇦"},
+  {code:"hi-IN",label:"हिन्दी",           flag:"🇮🇳"},
+  {code:"es-ES",label:"Español",          flag:"🇪🇸"},
+  {code:"sw-KE",label:"Kiswahili",        flag:"🇰🇪"},
+];
+
+const DURATIONS = ["Just now","Few hours","1–2 days","3+ days"];
+
+const TABS = [
+  {id:"symptom",   label:"Symptom Check", icon:"🩺"},
+  {id:"meds",      label:"Medications",   icon:"💊"},
+  {id:"hospitals", label:"Hospitals",     icon:"🏥"},
+  {id:"pharmacies",label:"Pharmacies",    icon:"💊"},
+  {id:"findcare",  label:"AI Care",       icon:"🤖"},
+  {id:"partner",   label:"Partner",       icon:"🤝"},
+];
+
+// ── CONTACT DETAILS ───────────────────────────────────────────────────────────
+const CONTACT = {
+  phone:    "09046079358",
+  whatsapp: "2349046079358",
+  email:    "partner@medihub.ng",
+};
+
+// ── DIRECTORY DATA ────────────────────────────────────────────────────────────
+const HOSPITALS = [
+  { id:"h1", city:"Lagos", name:"Lagos University Teaching Hospital (LUTH)", type:"Teaching Hospital", address:"Idi-Araba, Surulere, Lagos", phone:"08023117363", emergency:"08023117363", specialties:["Cardiology","Neurology","Oncology","Pediatrics","Surgery"], hours:"24/7", rating:4.5, reviews:312, verified:true, featured:true, featuredLabel:"FEATURED", lat:6.5143, lng:3.3604, badge:"🏥" },
+  { id:"h2", city:"Lagos", name:"Reddington Hospital", type:"Private Hospital", address:"12 Catholic Mission St, Lagos Island", phone:"017002100", emergency:"017002100", specialties:["General Medicine","Maternity","ICU","Radiology"], hours:"24/7", rating:4.8, reviews:528, verified:true, featured:true, featuredLabel:"SPONSORED", lat:6.4541, lng:3.3947, badge:"🏥" },
+  { id:"h3", city:"Lagos", name:"Island General Hospital", type:"Government Hospital", address:"Broad St, Lagos Island", phone:"012694791", emergency:"012694791", specialties:["General Medicine","Surgery","Maternity"], hours:"24/7", rating:3.8, reviews:145, verified:true, featured:false, lat:6.4539, lng:3.3947, badge:"🏥" },
+  { id:"h4", city:"Lagos", name:"St. Nicholas Hospital", type:"Private Hospital", address:"57 Campbell St, Lagos Island", phone:"014617000", emergency:"014617000", specialties:["Cardiology","Orthopedics","Surgery","Diagnostics"], hours:"24/7", rating:4.6, reviews:289, verified:true, featured:false, lat:6.4545, lng:3.3952, badge:"🏥" },
+  { id:"h5", city:"Abuja", name:"National Hospital Abuja", type:"Federal Hospital", address:"Central Business District, Abuja", phone:"09-5238765", emergency:"09-5238765", specialties:["Cardiology","Neurology","Oncology","Nephrology","Surgery"], hours:"24/7", rating:4.3, reviews:401, verified:true, featured:true, featuredLabel:"FEATURED", lat:9.0579, lng:7.4951, badge:"🏥" },
+  { id:"h6", city:"Abuja", name:"Cedarcrest Hospitals", type:"Private Hospital", address:"1 Kubwa Expressway, Abuja", phone:"08062573000", emergency:"08062573000", specialties:["Maternity","Pediatrics","Surgery","ICU"], hours:"24/7", rating:4.7, reviews:234, verified:true, featured:true, featuredLabel:"SPONSORED", lat:9.0820, lng:7.4430, badge:"🏥" },
+  { id:"h7", city:"Abuja", name:"Garki Hospital", type:"Government Hospital", address:"Garki Area 1, Abuja", phone:"09-2340780", emergency:"09-2340780", specialties:["General Medicine","Maternity","Pediatrics"], hours:"24/7", rating:3.9, reviews:178, verified:false, featured:false, lat:9.0500, lng:7.4800, badge:"🏥" },
+  { id:"h8", city:"Kano", name:"Aminu Kano Teaching Hospital", type:"Teaching Hospital", address:"Hospital Road, Kano", phone:"064966601", emergency:"064966601", specialties:["General Medicine","Surgery","Pediatrics","Obstetrics"], hours:"24/7", rating:4.1, reviews:267, verified:true, featured:true, featuredLabel:"FEATURED", lat:12.0022, lng:8.5920, badge:"🏥" },
+  { id:"h9", city:"Kano", name:"Murtala Muhammad Specialist Hospital", type:"Specialist Hospital", address:"Zoo Road, Kano", phone:"064630460", emergency:"064630460", specialties:["Cardiology","Neurology","Orthopedics"], hours:"24/7", rating:4.0, reviews:189, verified:true, featured:false, lat:12.0059, lng:8.5921, badge:"🏥" },
+  { id:"h10", city:"Port Harcourt", name:"University of Port Harcourt Teaching Hospital", type:"Teaching Hospital", address:"East-West Road, Port Harcourt", phone:"084231575", emergency:"084231575", specialties:["General Medicine","Surgery","Oncology","Maternity"], hours:"24/7", rating:4.2, reviews:198, verified:true, featured:true, featuredLabel:"FEATURED", lat:4.8396, lng:6.9112, badge:"🏥" },
+];
+
+const PHARMACIES = [
+  { id:"p1", city:"Lagos", name:"MedPlus Pharmacy", type:"Chain Pharmacy", address:"Multiple locations across Lagos", phone:"07080601000", whatsapp:"07080601000", services:["Prescription","OTC drugs","Blood pressure check","Diabetes test","Home delivery"], hours:"7am–10pm", rating:4.6, reviews:891, verified:true, featured:true, featuredLabel:"FEATURED", badge:"💊", delivery:true, deliveryTime:"45–60 mins" },
+  { id:"p2", city:"Lagos", name:"HealthPlus Pharmacy", type:"Chain Pharmacy", address:"Lekki Phase 1 & Ikeja GRA, Lagos", phone:"07055580388", whatsapp:"07055580388", services:["Prescription","Cosmetics","Health tests","Supplements"], hours:"8am–10pm", rating:4.5, reviews:743, verified:true, featured:true, featuredLabel:"SPONSORED", badge:"💊", delivery:true, deliveryTime:"30–60 mins" },
+  { id:"p3", city:"Lagos", name:"Alpha Pharmacy & Stores", type:"Independent Pharmacy", address:"10 Broad St, Lagos Island", phone:"08033001234", whatsapp:null, services:["Prescription","OTC drugs","First Aid"], hours:"8am–8pm", rating:4.1, reviews:124, verified:true, featured:false, badge:"💊", delivery:false },
+  { id:"p4", city:"Abuja", name:"Drugfield Pharmaceuticals", type:"Chain Pharmacy", address:"Wuse 2 & Garki, Abuja", phone:"08037000000", whatsapp:"08037000000", services:["Prescription","OTC","Delivery","Lab tests"], hours:"8am–9pm", rating:4.4, reviews:312, verified:true, featured:true, featuredLabel:"FEATURED", badge:"💊", delivery:true, deliveryTime:"60 mins" },
+  { id:"p5", city:"Abuja", name:"Wellbeing Pharmacy", type:"Independent Pharmacy", address:"Area 11, Garki, Abuja", phone:"08022334455", whatsapp:null, services:["Prescription","OTC drugs","Blood glucose test"], hours:"8am–8pm", rating:4.0, reviews:89, verified:false, featured:false, badge:"💊", delivery:false },
+  { id:"p6", city:"Kano", name:"Kano Pharmacy & Stores", type:"Independent Pharmacy", address:"Kano City Centre", phone:"08011223344", whatsapp:"08011223344", services:["Prescription","OTC","Traditional medicine"], hours:"8am–7pm", rating:4.2, reviews:167, verified:true, featured:true, featuredLabel:"FEATURED", badge:"💊", delivery:false },
+  { id:"p7", city:"Port Harcourt", name:"Rodam Pharmacy", type:"Chain Pharmacy", address:"GRA Phase 2, Port Harcourt", phone:"08055667788", whatsapp:"08055667788", services:["Prescription","OTC","Delivery","Health tests"], hours:"8am–9pm", rating:4.5, reviews:234, verified:true, featured:true, featuredLabel:"FEATURED", badge:"💊", delivery:true, deliveryTime:"45 mins" },
+];
+
+const CITIES = ["All Cities","Lagos","Abuja","Kano","Port Harcourt"];
+
+const ONBOARDING_SLIDES = [
+  { icon:null, isLogo:true,  title:"MediHub AI",       sub:"Nigeria's 24/7 AI health assistant — in your language." },
+  { icon:"🩺", isLogo:false, title:"Check Symptoms",   sub:"Type or speak in Yoruba, Hausa, Igbo, English or any language. AI understands you." },
+  { icon:"⚡", isLogo:false, title:"Instant Results",  sub:"Streaming AI analysis — severity, conditions, and clear recommendations in seconds." },
+  { icon:"🏥", isLogo:false, title:"Find Hospitals",   sub:"Browse verified hospitals and pharmacies across Lagos, Abuja, Kano and Port Harcourt." },
+  { icon:null, isLast:true,  title:"Everything Ready", sub:"Try 3 checks free today — no card needed.",
+    features:[
+      {icon:"🌍",label:"10+ languages including Yoruba & Hausa"},
+      {icon:"🎙",label:"Voice input — just speak naturally"},
+      {icon:"🏥",label:"Hospital & pharmacy directory"},
+      {icon:"🔒",label:"Private, secure & always available"},
+    ]
+  },
+];
+
+const sevCls = s => { const l=(s||"").toLowerCase(); return l.includes("low")||l.includes("mild")?"s-low":l.includes("med")||l.includes("mod")?"s-med":"s-hi"; };
+
+async function callClaudeStream(system, messages, onChunk) {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ model:"claude-sonnet-4-20250514", max_tokens:1024, stream:true, system, messages }),
+  });
+  if (!res.ok) { const e=await res.json().catch(()=>({})); throw new Error(e.error?.message||`API error ${res.status}`); }
+  const reader=res.body.getReader(); const decoder=new TextDecoder(); let full="";
+  while(true){
+    const{done,value}=await reader.read(); if(done)break;
+    const lines=decoder.decode(value,{stream:true}).split("\n").filter(l=>l.startsWith("data: "));
+    for(const line of lines){
+      const json=line.slice(6).trim(); if(json==="[DONE]")continue;
+      try{ const e=JSON.parse(json); if(e.type==="content_block_delta"&&e.delta?.type==="text_delta"){full+=e.delta.text||"";onChunk(full);} }catch{}
+    }
+  }
+  return full;
+}
+
+const fonts=`@import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');`;
+const css=`
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#0d1117;color:#cdd9e5;font-family:'DM Sans',sans-serif;}
+::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-thumb{background:#2d333b;border-radius:4px;}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideUp{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:translateY(0)}}
+@keyframes slideLeft{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:translateX(0)}}
+@keyframes slideDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulseRing{0%{box-shadow:0 0 0 0 #00C9A740}70%{box-shadow:0 0 0 14px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+@keyframes waveBar{0%,100%{transform:scaleY(.15)}50%{transform:scaleY(1)}}
+@keyframes shimmer{0%{background-position:-200% center}100%{background-position:200% center}}
+
+.fade-up{animation:fadeUp .3s ease forwards;}
+.fade-in{animation:fadeIn .4s ease forwards;}
+.slide-left{animation:slideLeft .35s ease forwards;}
+.slide-down{animation:slideDown .2s ease forwards;}
+.spin-el{width:15px;height:15px;border:2px solid #2d333b;border-top-color:#00C9A7;border-radius:50%;animation:spin .6s linear infinite;display:inline-block;flex-shrink:0;}
+.streaming-indicator{display:inline-block;width:8px;height:15px;background:#00C9A7;border-radius:2px;margin-left:2px;vertical-align:text-bottom;animation:blink .6s step-end infinite;}
+.wbar{width:3px;border-radius:3px;background:#00C9A7;animation:waveBar .55s ease-in-out infinite;transform-origin:center;}
+.premium-shimmer{background:linear-gradient(90deg,#f59e0b,#fde68a,#f59e0b);background-size:200% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 2s linear infinite;font-weight:800;}
+
+.btn{font-family:'DM Sans',sans-serif;cursor:pointer;border:none;border-radius:10px;transition:all .18s;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+.btn-p{background:#00C9A7;color:#0d1117;font-weight:600;padding:13px 20px;}.btn-p:hover{opacity:.85;}.btn-p:active{transform:scale(.97);}.btn-p:disabled{opacity:.3;cursor:not-allowed;}
+.btn-o{background:transparent;color:#00C9A7;border:1.5px solid #00C9A7;padding:8px 16px;}.btn-o:hover{background:#00C9A712;}
+.btn-ghost{background:none;border:none;color:#768390;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:13px;padding:8px;}
+.btn-gold{background:linear-gradient(135deg,#f59e0b,#d97706);color:#0d1117;font-weight:700;padding:14px;font-size:15px;border-radius:12px;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;transition:opacity .2s;}.btn-gold:hover{opacity:.88;}.btn-gold:active{transform:scale(.97);}
+
+.card{background:#161b22;border:1px solid #2d333b;border-radius:16px;}
+.inp{background:#1c2128;border:1.5px solid #2d333b;border-radius:10px;color:#cdd9e5;font-family:'DM Sans',sans-serif;font-size:15px;outline:none;transition:border-color .2s;width:100%;padding:12px 14px;}
+.inp:focus{border-color:#00C9A7;}.inp::placeholder{color:#768390;}
+
+.tab-btn{background:none;border:none;border-bottom:2px solid transparent;padding:10px 8px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:11px;color:#768390;transition:all .2s;white-space:nowrap;margin-bottom:-1px;}
+.tab-btn.on{border-bottom-color:#00C9A7;color:#00C9A7;font-weight:600;}
+.dur{background:#1c2128;color:#cdd9e5;border:1.5px solid #2d333b;border-radius:9px;padding:8px 12px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:12px;transition:all .2s;}
+.dur:hover,.dur.on{border-color:#00C9A7;color:#00C9A7;background:#00C9A712;}
+.msg-ai{background:#1c2128;border:1px solid #2d333b;border-radius:0 14px 14px 14px;padding:14px 16px;max-width:90%;}
+.msg-u{background:#00C9A712;border:1px solid #00C9A740;border-radius:14px 0 14px 14px;padding:11px 15px;max-width:90%;margin-left:auto;font-size:14px;line-height:1.55;}
+.badge-pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.6px;}
+.s-low{background:#1a3a2a;color:#4ade80;}.s-med{background:#3a2a00;color:#fbbf24;}.s-hi{background:#3a1a1a;color:#f87171;}
+.tag{display:inline-block;background:#161b22;border:1px solid #2d333b;border-radius:7px;padding:2px 8px;font-size:12px;margin:2px 3px 2px 0;}
+.lang-opt{display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;font-size:14px;transition:background .15s;font-family:'DM Sans',sans-serif;}
+.lang-opt:hover{background:#1c2128;}.lang-opt.sel{background:#00C9A712;color:#00C9A7;}
+.lang-opt:not(:last-child){border-bottom:1px solid #2d333b;}
+.plan-card{border:2px solid #2d333b;border-radius:14px;padding:14px;cursor:pointer;transition:all .2s;background:#1c2128;}
+.plan-card:hover{border-color:#768390;}.plan-card.sel{background:#161b22;}
+.paywall-overlay{position:fixed;inset:0;background:#0d111788;backdrop-filter:blur(8px);z-index:500;display:flex;align-items:flex-end;justify-content:center;animation:fadeIn .25s ease;}
+.paywall-sheet{background:#161b22;border-radius:24px 24px 0 0;width:100%;max-width:480px;padding:28px 20px 44px;animation:slideUp .32s ease;max-height:92vh;overflow-y:auto;}
+.premium-text{background:linear-gradient(90deg,#f59e0b,#fde68a,#f59e0b);background-size:200% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 2s linear infinite;font-weight:700;}
+.check-dot{width:9px;height:9px;border-radius:50%;}
+
+/* Onboarding */
+.ob-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:0 24px 44px;position:relative;overflow:hidden;background:#0d1117;}
+.ob-logo{width:84px;height:84px;border-radius:24px;background:linear-gradient(135deg,#00C9A7,#0096a0);display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:38px;color:#0d1117;animation:pulseRing 2.5s ease-in-out infinite,float 4s ease-in-out infinite;margin-bottom:28px;}
+.ob-icon{font-size:80px;animation:float 3s ease-in-out infinite;display:block;text-align:center;margin-bottom:24px;}
+.ob-dot{height:8px;border-radius:4px;background:#2d333b;transition:all .3s;cursor:pointer;}
+.ob-dot.on{background:#00C9A7;}
+.ob-btn{width:100%;padding:16px;border-radius:14px;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:16px;font-weight:600;background:#00C9A7;color:#0d1117;transition:all .2s;}.ob-btn:hover{opacity:.88;}.ob-btn:active{transform:scale(.97);}
+.feat-chip{display:flex;align-items:center;gap:12px;padding:13px 14px;background:#1c2128;border:1px solid #2d333b;border-radius:12px;margin-bottom:10px;}
+
+/* Emergency */
+.emergency-bar{background:linear-gradient(135deg,#7f1d1d,#991b1b);border:1px solid #f87171;border-radius:12px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;animation:fadeUp .3s ease;}
+
+/* Directory */
+.city-btn{padding:7px 14px;border-radius:20px;border:1.5px solid #2d333b;background:transparent;color:#768390;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:12px;transition:all .2s;white-space:nowrap;}
+.city-btn.on{background:#1c2128;border-color:#00C9A7;color:#00C9A7;}
+.listing-card{background:#161b22;border:1px solid #2d333b;border-radius:14px;overflow:hidden;transition:border-color .2s;margin-bottom:12px;}
+.listing-card:hover{border-color:#768390;}
+.listing-card.featured-card{border-color:#f59e0b55;}
+.listing-card.sponsored-card{border-color:#00C9A740;}
+.feat-banner{background:linear-gradient(90deg,#2a1a00,#1a1000);border-bottom:1px solid #f59e0b33;padding:5px 14px;display:flex;align-items:center;gap:6px;}
+.spon-banner{background:linear-gradient(90deg,#00C9A712,transparent);border-bottom:1px solid #00C9A740;padding:5px 14px;display:flex;align-items:center;gap:6px;}
+.verified{display:inline-flex;align-items:center;gap:4px;background:#001a15;border:1px solid #00C9A730;border-radius:20px;padding:2px 8px;font-size:10px;color:#00C9A7;font-weight:600;}
+.stars{color:#f59e0b;font-size:12px;letter-spacing:1px;}
+.action-btn{padding:8px 12px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;cursor:pointer;border:none;text-decoration:none;display:inline-flex;align-items:center;gap:5px;transition:all .2s;}
+.btn-call-a{background:#1a3a1a;color:#4ade80;}.btn-call-a:hover{background:#2a5a2a;}
+.btn-emergency{background:#3a1a1a;color:#f87171;}
+.btn-dir{background:#00C9A712;color:#00C9A7;}
+.btn-wa{background:#1a2e1a;color:#4ade80;}
+
+/* Partner */
+.benefit-card{display:flex;gap:14px;padding:16px;background:#1c2128;border:1px solid #2d333b;border-radius:12px;margin-bottom:10px;}
+.contact-method{display:flex;align-items:center;gap:14px;padding:16px;background:#1c2128;border:1px solid #2d333b;border-radius:12px;margin-bottom:10px;cursor:pointer;transition:all .2s;text-decoration:none;}
+.contact-method:hover{border-color:#00C9A7;background:#00C9A712;}
+.testimony{background:#1c2128;border-left:3px solid #00C9A7;border-radius:0 12px 12px 0;padding:14px 16px;margin-bottom:10px;}
+`;
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function Wave() {
+  return <div style={{display:"flex",alignItems:"center",gap:3,height:24}}>{[.35,.65,.9,.75,.5,.85,.6,.95,.7,.4].map((v,i)=><div key={i} className="wbar" style={{height:`${v*100}%`,animationDelay:`${i*.07}s`}}/>)}</div>;
+}
+function Stars({ rating }) {
+  return <span className="stars">{"★".repeat(Math.floor(rating))}{rating%1>=0.5?"½":""}<span style={{color:"#2d333b",letterSpacing:1}}>{"★".repeat(5-Math.floor(rating)-(rating%1>=0.5?1:0))}</span></span>;
+}
+function MicBtn({ voice, size=38 }) {
+  if (!voice.supported) return null;
+  return (
+    <button onClick={voice.recording?voice.stop:voice.start} style={{width:size,height:size,borderRadius:9,flexShrink:0,border:`1.5px solid ${voice.recording?T.teal:T.border}`,background:voice.recording?T.teal:T.card2,color:voice.recording?"#0d1117":T.muted,cursor:"pointer",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center",transition:"all .2s",animation:voice.recording?"pulseRing 1.2s ease infinite":"none"}}>
+      {voice.recording?"⏹":"🎙"}
+    </button>
+  );
+}
+function useVoice({ lang, onResult, onError }) {
+  const [recording, setRecording] = useState(false);
+  const [supported] = useState(()=>!!(window.SpeechRecognition||window.webkitSpeechRecognition));
+  const ref=useRef(null); const langRef=useRef(lang);
+  useEffect(()=>{langRef.current=lang;},[lang]);
+  const start=useCallback(()=>{
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){onError?.("Voice requires Chrome or Edge.");return;}
+    const r=new SR(); r.lang=langRef.current.code; r.continuous=false; r.interimResults=false;
+    r.onstart=()=>setRecording(true); r.onend=()=>setRecording(false);
+    r.onerror=e=>{setRecording(false);onError?.({"not-allowed":"Mic blocked in sandbox — works on your deployed site.","no-speech":"No speech detected."}[e.error]||`Error: ${e.error}`);};
+    r.onresult=e=>onResult?.(e.results[0][0].transcript);
+    ref.current=r; r.start();
+  },[onResult,onError]);
+  const stop=useCallback(()=>{ref.current?.stop();setRecording(false);},[]);
+  return{recording,supported,start,stop};
+}
+function LangPicker({ lang, onChange }) {
+  const [open,setOpen]=useState(false); const ref=useRef(null);
+  useEffect(()=>{const fn=e=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false);};document.addEventListener("mousedown",fn);return()=>document.removeEventListener("mousedown",fn);},[]);
+  return(
+    <div ref={ref} style={{position:"relative"}}>
+      <button onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:8,width:"100%",background:T.card2,border:`1.5px solid ${open?T.teal:T.border}`,borderRadius:10,color:T.text,padding:"10px 14px",cursor:"pointer",fontFamily:"DM Sans,sans-serif",fontSize:14,justifyContent:"space-between",transition:"border-color .2s"}}>
+        <span>{lang.flag} {lang.label}</span><span style={{color:T.muted,fontSize:11}}>{open?"▲":"▼"}</span>
+      </button>
+      {open&&<div className="slide-down" style={{position:"absolute",top:"calc(100% + 6px)",left:0,right:0,zIndex:200,background:T.card,border:`1px solid ${T.border}`,borderRadius:12,overflow:"hidden",boxShadow:"0 12px 40px #00000070",maxHeight:220,overflowY:"auto"}}>
+        {LANGUAGES.map(l=><div key={l.code} className={`lang-opt ${l.code===lang.code?"sel":""}`} onClick={()=>{onChange(l);setOpen(false);}}><span style={{fontSize:18}}>{l.flag}</span><div><div style={{fontWeight:l.code===lang.code?600:400}}>{l.label}</div><div style={{fontSize:11,color:T.muted}}>{l.code}</div></div>{l.code===lang.code&&<span style={{marginLeft:"auto",color:T.teal}}>✓</span>}</div>)}
+      </div>}
+    </div>
+  );
+}
+
+// ── EMERGENCY ─────────────────────────────────────────────────────────────────
+const EMERGENCY_KEYWORDS = ["chest pain","heart attack","can't breathe","cannot breathe","stroke","unconscious","fainted","poisoning","overdose","bleeding heavily","suicidal","coughing blood","seizure","paralysis","severe chest"];
+function detectEmergency(text) { return EMERGENCY_KEYWORDS.some(k=>text.toLowerCase().includes(k)); }
+function EmergencyBanner() {
+  return(
+    <div className="emergency-bar">
+      <span style={{fontSize:28,flexShrink:0}}>🚨</span>
+      <div>
+        <p style={{fontWeight:700,color:"#fca5a5",marginBottom:4,fontSize:14}}>This sounds like an emergency!</p>
+        <p style={{fontSize:13,color:"#fca5a5",lineHeight:1.6,marginBottom:8}}>Please call emergency services immediately or go to the nearest hospital.</p>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+          <a href="tel:112" style={{background:"#f87171",color:"#0d1117",padding:"7px 14px",borderRadius:8,fontSize:13,fontWeight:700,textDecoration:"none"}}>📞 Call 112</a>
+          <a href="tel:08022820024" style={{background:"transparent",color:"#fca5a5",padding:"7px 14px",borderRadius:8,fontSize:13,fontWeight:600,textDecoration:"none",border:"1px solid #f87171"}}>LASG Emergency</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── STREAM BUBBLE ─────────────────────────────────────────────────────────────
+function StreamBubble({ raw, streaming }) {
+  const p=(()=>{try{return JSON.parse(raw);}catch{return null;}})();
+  if(streaming&&!p)return<div className="msg-ai fade-up" style={{fontSize:14,lineHeight:1.7}}>{raw}<span className="streaming-indicator"/></div>;
+  if(p)return(
+    <div className="msg-ai fade-up" style={{fontSize:14,lineHeight:1.65}}>
+      {p.summary&&<p style={{marginBottom:10}}>{p.summary}{streaming&&<span className="streaming-indicator"/>}</p>}
+      {!streaming&&p.severity&&<div style={{marginBottom:10}}><span style={{fontSize:11,color:T.muted,marginRight:8}}>SEVERITY</span><span className={`badge-pill ${sevCls(p.severity)}`}>{p.severity}</span></div>}
+      {!streaming&&p.possible_conditions?.length>0&&<div style={{marginBottom:10}}><p style={{fontSize:11,color:T.muted,marginBottom:5}}>POSSIBLE CONDITIONS</p><div>{p.possible_conditions.map((c,i)=><span key={i} className="tag">{c}</span>)}</div></div>}
+      {!streaming&&p.recommendations?.length>0&&<div style={{marginBottom:10}}><p style={{fontSize:11,color:T.muted,marginBottom:5}}>RECOMMENDATIONS</p>{p.recommendations.map((r,i)=><div key={i} style={{display:"flex",gap:8,padding:"6px 0",borderBottom:`1px solid ${T.border}`}}><span style={{color:T.teal,flexShrink:0}}>✓</span><span>{r}</span></div>)}</div>}
+      {!streaming&&p.see_doctor!==undefined&&<div style={{marginTop:10,padding:"9px 13px",borderRadius:9,background:p.see_doctor?T.redDim:T.greenDim,border:`1px solid ${p.see_doctor?"#5a2a2a":"#1a4a2a"}`}}><span style={{color:p.see_doctor?T.red:T.green}}>{p.see_doctor?"⚠️ Please consult a doctor soon.":"✅ Monitor at home for now."}</span></div>}
+      {!streaming&&p.follow_up&&<p style={{marginTop:10,fontSize:13,color:T.muted,fontStyle:"italic"}}>{p.follow_up}</p>}
+    </div>
+  );
+  return<div className="msg-ai fade-up" style={{fontSize:14,lineHeight:1.7}}>{raw}</div>;
+}
+
+// ── PAYWALL ───────────────────────────────────────────────────────────────────
+function PaywallSheet({ onClose, onSuccess }) {
+  const [selected,setSelected]=useState("monthly");
+  const [email,setEmail]=useState("");
+  const [emailErr,setEmailErr]=useState("");
+  const [loading,setLoading]=useState(false);
+  const plan=PLANS.find(p=>p.id===selected);
+  async function pay() {
+    if(!email.trim()||!email.includes("@")){setEmailErr("Enter a valid email.");return;}
+    setEmailErr(""); setLoading(true);
+    await new Promise(r=>setTimeout(r,1500));
+    onSuccess({plan,email}); setLoading(false);
+  }
+  return(
+    <div className="paywall-overlay" onClick={onClose}>
+      <div className="paywall-sheet" onClick={e=>e.stopPropagation()}>
+        <div style={{textAlign:"center",marginBottom:22}}>
+          <div style={{fontSize:44,marginBottom:8}}>🔐</div>
+          <h2 style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:21,marginBottom:8}}>You've used your <span style={{color:T.teal}}>3 free checks</span></h2>
+          <p style={{fontSize:14,color:T.muted,lineHeight:1.6}}>Upgrade to continue getting instant AI health triage.</p>
+        </div>
+        <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:20}}>
+          {PLANS.map(p=>(
+            <div key={p.id} className={`plan-card ${selected===p.id?"sel":""}`} style={{borderColor:selected===p.id?p.color:T.border}} onClick={()=>setSelected(p.id)}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                <div style={{display:"flex",alignItems:"center",gap:10}}>
+                  <div style={{width:20,height:20,borderRadius:"50%",flexShrink:0,border:`2px solid ${selected===p.id?p.color:T.border}`,background:selected===p.id?p.color:"transparent",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                    {selected===p.id&&<span style={{color:"#0d1117",fontSize:11,fontWeight:800}}>✓</span>}
+                  </div>
+                  <div>
+                    <div style={{display:"flex",alignItems:"center",gap:7}}><span style={{fontWeight:600,fontSize:14}}>{p.label}</span>{p.badge&&<span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:20,background:p.id==="monthly"?"#3a2a00":"#1a0a2a",color:p.id==="monthly"?T.gold:"#a78bfa"}}>{p.badge}</span>}</div>
+                    <div style={{fontSize:12,color:T.muted}}>{p.perCheck}</div>
+                  </div>
+                </div>
+                <div style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:18,color:selected===p.id?p.color:T.text}}>{p.display}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <label style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,display:"block",marginBottom:8}}>YOUR EMAIL</label>
+        <input className="inp" type="email" placeholder="you@example.com" value={email} onChange={e=>{setEmail(e.target.value);setEmailErr("");}} style={{marginBottom:emailErr?6:14}}/>
+        {emailErr&&<p style={{fontSize:12,color:T.red,marginBottom:10}}>{emailErr}</p>}
+        <button className="btn-gold" onClick={pay} disabled={loading}>{loading?<><span className="spin-el"/>Processing…</>:`🔒 Pay ${plan.display} with Paystack`}</button>
+        <div style={{marginTop:14,display:"flex",justifyContent:"center",gap:18}}>
+          {["🔒 Secure","✅ Instant","↩️ Cancel anytime"].map(s=><span key={s} style={{fontSize:11,color:T.muted}}>{s}</span>)}
+        </div>
+        <button className="btn-ghost" onClick={onClose} style={{display:"block",margin:"12px auto 0"}}>Maybe later</button>
+      </div>
+    </div>
+  );
+}
+function SuccessToast({ plan, onDone }) {
+  useEffect(()=>{const t=setTimeout(onDone,3500);return()=>clearTimeout(t);},[onDone]);
+  return(
+    <div style={{position:"fixed",top:20,left:"50%",transform:"translateX(-50%)",zIndex:600,background:T.greenDim,border:`1px solid #1a4a2a`,borderRadius:14,padding:"14px 20px",display:"flex",alignItems:"center",gap:12,boxShadow:"0 8px 30px #00000060",animation:"fadeUp .3s ease",maxWidth:340,width:"calc(100% - 40px)"}}>
+      <span style={{fontSize:26}}>🎉</span>
+      <div><p style={{fontWeight:600,color:T.green,marginBottom:2}}>Payment successful!</p><p style={{fontSize:13,color:T.muted}}>{plan.id==="weekly"?`${plan.checks} checks added.`:"Unlimited checks unlocked."}</p></div>
+    </div>
+  );
+}
+
+// ── ONBOARDING ────────────────────────────────────────────────────────────────
+function Onboarding({ onDone }) {
+  const [slide,setSlide]=useState(0);
+  const [anim,setAnim]=useState("");
+  const isLast=slide===ONBOARDING_SLIDES.length-1;
+  const touchStart=useRef(null);
+  function next(){if(isLast){onDone();return;}setAnim("slide-left");setTimeout(()=>setAnim(""),400);setSlide(s=>s+1);}
+  function goTo(i){setAnim("slide-left");setTimeout(()=>setAnim(""),400);setSlide(i);}
+  const s=ONBOARDING_SLIDES[slide];
+  return(
+    <div className="ob-wrap" onTouchStart={e=>{touchStart.current=e.touches[0].clientX;}} onTouchEnd={e=>{const d=touchStart.current-e.changedTouches[0].clientX;if(d>50)next();touchStart.current=null;}}>
+      <div style={{position:"absolute",width:300,height:300,borderRadius:"50%",background:"#00C9A715",filter:"blur(80px)",top:-80,right:-80,zIndex:0}}/>
+      <div style={{position:"absolute",width:200,height:200,borderRadius:"50%",background:"#a78bfa15",filter:"blur(60px)",bottom:120,left:-60,zIndex:0}}/>
+      {!isLast&&<button className="btn-ghost" onClick={onDone} style={{position:"absolute",top:20,right:20,zIndex:10}}>Skip</button>}
+      {slide>0&&<button className="btn-ghost" onClick={()=>goTo(slide-1)} style={{position:"absolute",top:20,left:20,zIndex:10}}>← Back</button>}
+      <div className={`${anim}`} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",width:"100%",zIndex:1,paddingTop:60,paddingBottom:20}}>
+        {s.isLogo&&(<><div className="ob-logo">M</div><h1 style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:34,textAlign:"center",lineHeight:1.15,marginBottom:16}}>{s.title.split(" ").slice(0,-1).join(" ")} <span style={{color:T.teal}}>{s.title.split(" ").slice(-1)}</span></h1><p style={{fontSize:16,color:T.muted,textAlign:"center",lineHeight:1.7,maxWidth:300}}>{s.sub}</p><div style={{marginTop:28,display:"flex",gap:12,flexWrap:"wrap",justifyContent:"center"}}>{["🇳🇬 Yoruba","🇳🇬 Hausa","🇳🇬 Igbo","🌍 +7 more"].map(l=><span key={l} style={{background:T.card2,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 12px",fontSize:12,color:T.muted}}>{l}</span>)}</div></>)}
+        {!s.isLogo&&!s.isLast&&(<><span className="ob-icon">{s.icon}</span><h2 style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:30,textAlign:"center",lineHeight:1.2,marginBottom:16}}>{s.title.split(" ").slice(0,-1).join(" ")} <span style={{color:T.teal}}>{s.title.split(" ").slice(-1)}</span></h2><p style={{fontSize:16,color:T.muted,textAlign:"center",lineHeight:1.7,maxWidth:300}}>{s.sub}</p></>)}
+        {s.isLast&&(<><h2 style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:28,textAlign:"center",lineHeight:1.2,marginBottom:6}}>Everything <span style={{color:T.teal}}>Ready</span></h2><p style={{fontSize:14,color:T.muted,textAlign:"center",marginBottom:24}}>{s.sub}</p><div style={{width:"100%"}}>{s.features.map((f,i)=><div key={i} className="feat-chip fade-up" style={{animationDelay:`${i*80}ms`}}><span style={{fontSize:22,flexShrink:0}}>{f.icon}</span><span style={{fontSize:14,color:T.text}}>{f.label}</span></div>)}</div></>)}
+      </div>
+      <div style={{width:"100%",zIndex:1}}>
+        <div style={{display:"flex",justifyContent:"center",gap:7,marginBottom:24}}>{ONBOARDING_SLIDES.map((_,i)=><div key={i} className={`ob-dot ${i===slide?"on":""}`} style={{width:i===slide?24:8,cursor:"pointer"}} onClick={()=>goTo(i)}/>)}</div>
+        <button className="ob-btn" onClick={next}>{isLast?"Start Free →":"Next →"}</button>
+      </div>
+    </div>
+  );
+}
+
+// ── SYMPTOM TAB ───────────────────────────────────────────────────────────────
+function SymptomTab({ checksUsed, onUseCheck, isPremium, onUpgrade }) {
+  const [syms,setSyms]=useState(""); const [dur,setDur]=useState("1–2 days"); const [lang,setLang]=useState(LANGUAGES[0]);
+  const [streaming,setStreaming]=useState(false); const [msgs,setMsgs]=useState([]); const [fu,setFu]=useState("");
+  const [phase,setPhase]=useState("input"); const [voiceErr,setVoiceErr]=useState(""); const [apiErr,setApiErr]=useState(""); const [isEmergency,setIsEmergency]=useState(false);
+  const bot=useRef(null);
+  useEffect(()=>{bot.current?.scrollIntoView({behavior:"smooth"});},[msgs,streaming]);
+  const voice=useVoice({lang,onResult:t=>{setSyms(p=>p?`${p} ${t}`:t);setVoiceErr("");setIsEmergency(detectEmergency(t));},onError:setVoiceErr});
+  const fuVoice=useVoice({lang,onResult:t=>setFu(p=>p?`${p} ${t}`:t),onError:setVoiceErr});
+  const SYS=(l,first)=>first?`You are MediHub AI, a Nigerian health triage assistant. Understand any language. Respond ONLY with valid JSON:\n{"summary":"empathetic 1-2 sentences","severity":"Low|Medium|High","possible_conditions":["...","...","..."],"recommendations":["...","...","..."],"see_doctor":true,"follow_up":"one question in ${l.label}"}`:`You are MediHub AI. Continue triage. Any language. ONLY valid JSON:\n{"summary":"updated assessment","severity":"Low|Medium|High","possible_conditions":["..."],"recommendations":["..."],"see_doctor":true,"follow_up":"next question if needed"}`;
+  async function runStream(system,messages){
+    setStreaming(true);setApiErr("");setMsgs(p=>[...p,{role:"ai",raw:"",streaming:true}]);
+    try{await callClaudeStream(system,messages,acc=>{setMsgs(p=>{const c=[...p];c[c.length-1]={role:"ai",raw:acc,streaming:true};return c;});bot.current?.scrollIntoView({behavior:"smooth"});});setMsgs(p=>{const c=[...p];c[c.length-1]={...c[c.length-1],streaming:false};return c;});}
+    catch(e){setApiErr(e.message);setMsgs(p=>{const c=[...p];c[c.length-1]={role:"ai",raw:`Error: ${e.message}`,streaming:false};return c;});}
+    setStreaming(false);
+  }
+  async function analyze(){
+    if(!syms.trim())return; if(!isPremium&&checksUsed>=FREE_CHECKS){onUpgrade();return;}
+    onUseCheck();setPhase("result");
+    const msg=`Symptoms: ${syms}\nDuration: ${dur}\nLanguage: ${lang.label}`;
+    setMsgs([{role:"user",text:msg}]);
+    await runStream(SYS(lang,true),[{role:"user",content:msg}]);
+  }
+  async function sendFu(){
+    if(!fu.trim()||streaming)return; const txt=fu;setFu("");
+    const hist=msgs.map(m=>({role:m.role==="ai"?"assistant":"user",content:m.raw||m.text}));
+    setMsgs(p=>[...p,{role:"user",text:txt}]);
+    await runStream(SYS(lang,false),[...hist,{role:"user",content:txt}]);
+  }
+  function reset(){setPhase("input");setMsgs([]);setSyms("");setDur("1–2 days");setFu("");setVoiceErr("");setApiErr("");setStreaming(false);setIsEmergency(false);}
+  const canCheck=isPremium||checksUsed<FREE_CHECKS;
+  if(phase==="result")return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><span style={{fontSize:13,color:T.muted}}>{lang.flag} {lang.label}</span><button className="btn btn-o" onClick={reset} disabled={streaming}>+ New Check</button></div>
+      {apiErr&&<div style={{background:T.redDim,border:`1px solid #5a2a2a`,borderRadius:10,padding:"10px 14px",fontSize:13,color:T.red}}>⚠️ {apiErr}</div>}
+      <div style={{display:"flex",flexDirection:"column",gap:10}}>{msgs.map((m,i)=><div key={i} style={{display:"flex",justifyContent:m.role==="user"?"flex-end":"flex-start"}}>{m.role==="ai"?<StreamBubble raw={m.raw} streaming={m.streaming}/>:<div className="msg-u">{m.text}</div>}</div>)}<div ref={bot}/></div>
+      {!streaming&&<div style={{display:"flex",flexDirection:"column",gap:8}}><div style={{display:"flex",gap:8,alignItems:"flex-end"}}><textarea className="inp" rows={2} value={fu} onChange={e=>setFu(e.target.value)} placeholder={`Follow-up in ${lang.label}…`} style={{flex:1,resize:"none"}} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendFu();}}}/><MicBtn voice={fuVoice} size={40}/><button className="btn btn-p" onClick={sendFu} disabled={!fu.trim()} style={{height:40,padding:"0 16px",fontSize:18}}>↑</button></div>{fuVoice.recording&&<div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",background:T.tealDim,borderRadius:9,border:`1px solid ${T.tealGlow}`}}><Wave/><span style={{fontSize:13,color:T.teal}}>Listening…</span></div>}</div>}
+      {streaming&&<div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 14px",background:T.tealDim,borderRadius:9,border:`1px solid ${T.tealGlow}`}}><span className="spin-el"/><span style={{fontSize:13,color:T.teal}}>Streaming response…</span></div>}
+    </div>
+  );
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <div className="card" style={{padding:"12px 16px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <div>{isPremium?<div style={{display:"flex",alignItems:"center",gap:7}}><span style={{fontSize:16}}>👑</span><span className="premium-text" style={{fontSize:13}}>Premium — Unlimited Checks</span></div>:<><span style={{fontSize:13,color:checksUsed>=FREE_CHECKS?T.red:T.text}}>{Math.max(0,FREE_CHECKS-checksUsed)===0?"No free checks left":`${Math.max(0,FREE_CHECKS-checksUsed)} free check${Math.max(0,FREE_CHECKS-checksUsed)!==1?"s":""} left`}</span><div style={{display:"flex",gap:5,marginTop:5}}>{Array.from({length:FREE_CHECKS},(_,i)=><div key={i} className="check-dot" style={{background:i<FREE_CHECKS-checksUsed?T.teal:T.border}}/>)}</div></>}</div>
+        {!isPremium&&<button onClick={onUpgrade} style={{background:"linear-gradient(135deg,#f59e0b,#d97706)",color:"#0d1117",fontWeight:700,fontSize:12,padding:"7px 13px",borderRadius:9,border:"none",cursor:"pointer",fontFamily:"DM Sans,sans-serif"}}>👑 Upgrade</button>}
+      </div>
+      {isEmergency&&<EmergencyBanner/>}
+      <div className="card" style={{padding:16}}>
+        <label style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,display:"block",marginBottom:8}}>🌍 SPEAK / TYPE IN</label>
+        <LangPicker lang={lang} onChange={l=>{setLang(l);setVoiceErr("");}}/>
+        <p style={{fontSize:11,color:T.muted,marginTop:6,marginBottom:16,lineHeight:1.5}}>AI understands any language and streams responses instantly.</p>
+        <label style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,display:"block",marginBottom:10}}>DESCRIBE YOUR SYMPTOMS</label>
+        <div style={{position:"relative"}}>
+          <textarea className="inp" rows={4} value={syms} onChange={e=>{setSyms(e.target.value);setIsEmergency(detectEmergency(e.target.value));}} placeholder={canCheck?`Type or speak in ${lang.label}…`:"Upgrade to continue…"} disabled={!canCheck} style={{resize:"none",paddingRight:voice.supported?50:14,opacity:canCheck?1:.5}}/>
+          {voice.supported&&canCheck&&<button onClick={voice.recording?voice.stop:voice.start} style={{position:"absolute",bottom:10,right:10,width:34,height:34,borderRadius:8,border:`1.5px solid ${voice.recording?T.teal:T.border}`,background:voice.recording?T.teal:T.card,color:voice.recording?"#0d1117":T.muted,cursor:"pointer",fontSize:15,display:"flex",alignItems:"center",justifyContent:"center",transition:"all .2s"}}>{voice.recording?"⏹":"🎙"}</button>}
+        </div>
+        {voice.recording&&<div style={{display:"flex",alignItems:"center",gap:8,marginTop:8,padding:"8px 12px",background:T.tealDim,borderRadius:9,border:`1px solid ${T.tealGlow}`}}><Wave/><span style={{fontSize:13,color:T.teal}}>Listening in {lang.label}…</span></div>}
+        {voiceErr&&<div style={{marginTop:8,padding:"10px 12px",background:"#1a150a",border:`1px solid #4a3a1a`,borderRadius:9}}><p style={{fontSize:12,color:T.amber,lineHeight:1.6}}>{voiceErr}</p></div>}
+        <label style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,display:"block",margin:"18px 0 10px"}}>HOW LONG?</label>
+        <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{DURATIONS.map(d=><button key={d} className={`dur ${dur===d?"on":""}`} onClick={()=>setDur(d)} disabled={!canCheck}>{d}</button>)}</div>
+        {canCheck?<button className="btn btn-p" onClick={analyze} disabled={!syms.trim()} style={{width:"100%",marginTop:20,fontSize:15}}>Analyze Symptoms →</button>:<button className="btn-gold" onClick={onUpgrade} style={{marginTop:20}}>👑 Upgrade to Continue</button>}
+      </div>
+      <div className="card" style={{padding:13,background:"#1a1a0d",borderColor:"#3a3a1a"}}><p style={{fontSize:12,color:"#a3a352",lineHeight:1.6}}>⚠️ MediHub AI is not a substitute for professional medical advice. In emergencies, call 112.</p></div>
+    </div>
+  );
+}
+
+// ── MEDS TAB ──────────────────────────────────────────────────────────────────
+function MedsTab() {
+  const[q,setQ]=useState("");const[raw,setRaw]=useState("");const[streaming,setStreaming]=useState(false);
+  const[lang,setLang]=useState(LANGUAGES[0]);const[err,setErr]=useState("");
+  const v=useVoice({lang,onResult:t=>setQ(p=>p?`${p} ${t}`:t),onError:()=>{}});
+  async function lookup(){
+    if(!q.trim())return;setStreaming(true);setRaw("");setErr("");
+    try{await callClaudeStream("You are a Nigerian pharmacist. Understand any language, respond in English. Give: uses, adult dosage, precautions, prescription needed. Be concise.",[{role:"user",content:`Query (${lang.label}): ${q}`}],acc=>setRaw(acc));}
+    catch(e){setErr(e.message);}setStreaming(false);
+  }
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <div className="card" style={{padding:16}}>
+        <label style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,display:"block",marginBottom:8}}>🌍 LANGUAGE</label>
+        <LangPicker lang={lang} onChange={setLang}/>
+        <label style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,display:"block",margin:"14px 0 8px"}}>SEARCH MEDICATION</label>
+        <div style={{display:"flex",gap:8}}>
+          <input className="inp" placeholder={`Name in ${lang.label}…`} value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>e.key==="Enter"&&lookup()} style={{flex:1}}/>
+          <MicBtn voice={v}/>
+          <button className="btn btn-p" onClick={lookup} disabled={streaming} style={{padding:"0 14px"}}>{streaming?<span className="spin-el"/>:"Search"}</button>
+        </div>
+        {v.recording&&<div style={{display:"flex",alignItems:"center",gap:8,marginTop:8,padding:"8px 12px",background:T.tealDim,borderRadius:9,border:`1px solid ${T.tealGlow}`}}><Wave/><span style={{fontSize:13,color:T.teal}}>Listening…</span></div>}
+      </div>
+      {err&&<div style={{background:T.redDim,border:`1px solid #5a2a2a`,borderRadius:10,padding:"10px 14px",fontSize:13,color:T.red}}>⚠️ {err}</div>}
+      {(raw||streaming)&&<div className="card fade-up" style={{padding:16}}><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><p style={{fontSize:11,color:T.teal,letterSpacing:1,fontWeight:600}}>MEDICATION INFO</p>{streaming&&<span className="spin-el"/>}</div><p style={{fontSize:14,lineHeight:1.75,whiteSpace:"pre-wrap"}}>{raw}{streaming&&<span className="streaming-indicator"/>}</p></div>}
+      {!raw&&!streaming&&!err&&<div className="card" style={{padding:28,textAlign:"center"}}><p style={{fontSize:30,marginBottom:8}}>💊</p><p style={{fontSize:14,color:T.muted}}>Search any medication in any language.</p></div>}
+    </div>
+  );
+}
+
+// ── HOSPITAL CARD ─────────────────────────────────────────────────────────────
+function HospitalCard({ h, idx }) {
+  const [exp,setExp]=useState(false);
+  const isFeat=h.featuredLabel==="FEATURED"; const isSpon=h.featuredLabel==="SPONSORED";
+  return(
+    <div className={`listing-card fade-up ${isFeat?"featured-card":isSpon?"sponsored-card":""}`} style={{animationDelay:`${idx*60}ms`}}>
+      {isFeat&&<div className="feat-banner"><span style={{fontSize:12}}>⭐</span><span style={{fontSize:11,fontWeight:700,color:T.gold,letterSpacing:.8}}>FEATURED</span></div>}
+      {isSpon&&<div className="spon-banner"><span style={{fontSize:12}}>✦</span><span style={{fontSize:11,fontWeight:700,color:T.teal,letterSpacing:.8}}>SPONSORED</span></div>}
+      <div style={{padding:14}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:8}}>
+          <div style={{flex:1,minWidth:0}}>
+            <p style={{fontWeight:700,fontSize:14,lineHeight:1.3,marginBottom:3}}>{h.name}</p>
+            <p style={{fontSize:12,color:T.muted,marginBottom:5}}>{h.type} · {h.city}</p>
+            <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+              {h.verified&&<span className="verified">✓ Verified</span>}
+              <div style={{display:"flex",alignItems:"center",gap:4}}><Stars rating={h.rating}/><span style={{fontSize:12,color:T.muted}}>({h.reviews})</span></div>
+            </div>
+          </div>
+          <div style={{width:42,height:42,borderRadius:10,background:isFeat?"#2a1a00":isSpon?T.tealDim:T.card2,border:`1px solid ${isFeat?"#f59e0b33":isSpon?T.tealGlow:T.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0,marginLeft:10}}>{h.badge}</div>
+        </div>
+        <p style={{fontSize:12,color:T.muted,marginBottom:10}}>📍 {h.address}</p>
+        <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
+          <a href={`tel:${h.phone}`} className="action-btn btn-call-a">📞 Call</a>
+          <a href={`tel:${h.emergency}`} className="action-btn btn-emergency">🚨 Emergency</a>
+          <a href={`https://maps.google.com/?q=${h.lat},${h.lng}`} target="_blank" rel="noreferrer" className="action-btn btn-dir">📍 Map</a>
+          <button onClick={()=>setExp(e=>!e)} className="action-btn" style={{background:T.card2,color:T.muted}}>{exp?"▲ Less":"▼ More"}</button>
+        </div>
+        {exp&&(
+          <div style={{marginTop:12,paddingTop:12,borderTop:`1px solid ${T.border}`}}>
+            <p style={{fontSize:11,color:T.muted,letterSpacing:.8,marginBottom:6}}>SPECIALTIES</p>
+            <div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:10}}>{h.specialties.map(s=><span key={s} className="tag">{s}</span>)}</div>
+            <p style={{fontSize:12,color:T.muted}}>🕐 {h.hours}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── PHARMACY CARD ─────────────────────────────────────────────────────────────
+function PharmacyCard({ p, idx }) {
+  const [exp,setExp]=useState(false);
+  const isFeat=p.featuredLabel==="FEATURED"; const isSpon=p.featuredLabel==="SPONSORED";
+  return(
+    <div className={`listing-card fade-up ${isFeat?"featured-card":isSpon?"sponsored-card":""}`} style={{animationDelay:`${idx*60}ms`}}>
+      {isFeat&&<div className="feat-banner"><span style={{fontSize:12}}>⭐</span><span style={{fontSize:11,fontWeight:700,color:T.gold,letterSpacing:.8}}>FEATURED</span></div>}
+      {isSpon&&<div className="spon-banner"><span style={{fontSize:12}}>✦</span><span style={{fontSize:11,fontWeight:700,color:T.teal,letterSpacing:.8}}>SPONSORED</span></div>}
+      <div style={{padding:14}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:8}}>
+          <div style={{flex:1,minWidth:0}}>
+            <p style={{fontWeight:700,fontSize:14,lineHeight:1.3,marginBottom:3}}>{p.name}</p>
+            <p style={{fontSize:12,color:T.muted,marginBottom:5}}>{p.type} · {p.city}</p>
+            <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+              {p.verified&&<span className="verified">✓ Verified</span>}
+              {p.delivery&&<span style={{display:"inline-flex",alignItems:"center",gap:4,background:"#001a10",border:"1px solid #00C9A730",borderRadius:20,padding:"2px 8px",fontSize:10,color:T.green,fontWeight:600}}>🛵 Delivers in {p.deliveryTime}</span>}
+              <div style={{display:"flex",alignItems:"center",gap:4}}><Stars rating={p.rating}/><span style={{fontSize:12,color:T.muted}}>({p.reviews})</span></div>
+            </div>
+          </div>
+          <div style={{width:42,height:42,borderRadius:10,background:isFeat?"#2a1a00":isSpon?T.tealDim:T.card2,border:`1px solid ${isFeat?"#f59e0b33":isSpon?T.tealGlow:T.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0,marginLeft:10}}>{p.badge}</div>
+        </div>
+        <p style={{fontSize:12,color:T.muted,marginBottom:10}}>📍 {p.address}</p>
+        <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
+          <a href={`tel:${p.phone}`} className="action-btn btn-call-a">📞 Call</a>
+          {p.whatsapp&&<a href={`https://wa.me/${p.whatsapp}`} target="_blank" rel="noreferrer" className="action-btn btn-wa">💬 WhatsApp</a>}
+          <button onClick={()=>setExp(e=>!e)} className="action-btn" style={{background:T.card2,color:T.muted}}>{exp?"▲ Less":"▼ More"}</button>
+        </div>
+        {exp&&(
+          <div style={{marginTop:12,paddingTop:12,borderTop:`1px solid ${T.border}`}}>
+            <p style={{fontSize:11,color:T.muted,letterSpacing:.8,marginBottom:6}}>SERVICES</p>
+            <div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:10}}>{p.services.map(s=><span key={s} className="tag">{s}</span>)}</div>
+            <p style={{fontSize:12,color:T.muted}}>🕐 {p.hours}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── HOSPITALS TAB ─────────────────────────────────────────────────────────────
+function HospitalsTab() {
+  const [city,setCity]=useState("Lagos"); const [search,setSearch]=useState("");
+  const score=h=>(h.featured&&h.featuredLabel==="FEATURED"?3:h.featured?2:h.verified?1:0);
+  const filtered=HOSPITALS.filter(h=>city==="All Cities"||h.city===city).filter(h=>!search||h.name.toLowerCase().includes(search.toLowerCase())||h.specialties.some(s=>s.toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>score(b)-score(a));
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <input className="inp" placeholder="Search hospital or specialty…" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <div style={{display:"flex",gap:7,overflowX:"auto",paddingBottom:2}}>{CITIES.map(c=><button key={c} className={`city-btn ${city===c?"on":""}`} onClick={()=>setCity(c)}>{c}</button>)}</div>
+      <div style={{display:"flex",gap:8}}>
+        {[{label:"Listed",val:filtered.length,c:T.teal},{label:"Featured",val:filtered.filter(h=>h.featured).length,c:T.gold},{label:"Verified",val:filtered.filter(h=>h.verified).length,c:T.green}].map(s=>(
+          <div key={s.label} className="card" style={{flex:1,padding:"10px 8px",textAlign:"center"}}><div style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:20,color:s.c}}>{s.val}</div><div style={{fontSize:10,color:T.muted}}>{s.label}</div></div>
+        ))}
+      </div>
+      {filtered.length===0?<div className="card" style={{padding:28,textAlign:"center"}}><p style={{fontSize:30,marginBottom:8}}>🏥</p><p style={{fontSize:14,color:T.muted}}>No hospitals found.</p></div>:filtered.map((h,i)=><HospitalCard key={h.id} h={h} idx={i}/>)}
+    </div>
+  );
+}
+
+// ── PHARMACIES TAB ────────────────────────────────────────────────────────────
+function PharmaciesTab() {
+  const [city,setCity]=useState("Lagos"); const [search,setSearch]=useState(""); const [deliveryOnly,setDeliveryOnly]=useState(false);
+  const score=p=>(p.featured&&p.featuredLabel==="FEATURED"?3:p.featured?2:p.verified?1:0);
+  const filtered=PHARMACIES.filter(p=>city==="All Cities"||p.city===city).filter(p=>!search||p.name.toLowerCase().includes(search.toLowerCase())).filter(p=>!deliveryOnly||p.delivery).sort((a,b)=>score(b)-score(a));
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <input className="inp" placeholder="Search pharmacy…" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <div style={{display:"flex",gap:7,overflowX:"auto",paddingBottom:2}}>{CITIES.map(c=><button key={c} className={`city-btn ${city===c?"on":""}`} onClick={()=>setCity(c)}>{c}</button>)}</div>
+      <button onClick={()=>setDeliveryOnly(d=>!d)} style={{alignSelf:"flex-start",padding:"7px 14px",borderRadius:20,border:`1.5px solid ${deliveryOnly?T.teal:T.border}`,background:deliveryOnly?T.tealDim:"transparent",color:deliveryOnly?T.teal:T.muted,cursor:"pointer",fontFamily:"DM Sans,sans-serif",fontSize:12,transition:"all .2s"}}>🛵 Delivery only</button>
+      <div style={{display:"flex",gap:8}}>
+        {[{label:"Listed",val:filtered.length,c:T.teal},{label:"Deliver",val:filtered.filter(p=>p.delivery).length,c:T.green},{label:"Verified",val:filtered.filter(p=>p.verified).length,c:T.amber}].map(s=>(
+          <div key={s.label} className="card" style={{flex:1,padding:"10px 8px",textAlign:"center"}}><div style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:20,color:s.c}}>{s.val}</div><div style={{fontSize:10,color:T.muted}}>{s.label}</div></div>
+        ))}
+      </div>
+      {filtered.length===0?<div className="card" style={{padding:28,textAlign:"center"}}><p style={{fontSize:30,marginBottom:8}}>💊</p><p style={{fontSize:14,color:T.muted}}>No pharmacies found.</p></div>:filtered.map((p,i)=><PharmacyCard key={p.id} p={p} idx={i}/>)}
+    </div>
+  );
+}
+
+// ── AI FIND CARE TAB ──────────────────────────────────────────────────────────
+function FindCareTab() {
+  const[city,setCity]=useState("");const[concern,setConcern]=useState("");const[raw,setRaw]=useState("");const[streaming,setStreaming]=useState(false);
+  const[lang,setLang]=useState(LANGUAGES[0]);const[err,setErr]=useState("");
+  const v=useVoice({lang,onResult:t=>setConcern(p=>p?`${p} ${t}`:t),onError:()=>{}});
+  async function find(){
+    if(!city.trim())return;setStreaming(true);setRaw("");setErr("");
+    try{
+      const cityH=HOSPITALS.filter(h=>h.city.toLowerCase()===city.toLowerCase()).map(h=>`- ${h.name} (${h.type}): ${h.specialties.join(", ")} | ${h.address} | Call: ${h.phone}`).join("\n");
+      const cityP=PHARMACIES.filter(p=>p.city.toLowerCase()===city.toLowerCase()).map(p=>`- ${p.name}: ${p.services.join(", ")} | ${p.address} | ${p.delivery?`Delivers in ${p.deliveryTime}`:"No delivery"} | Call: ${p.phone}`).join("\n");
+      const context=(cityH||cityP)?`\n\nHospitals in ${city}:\n${cityH||"None listed"}\n\nPharmacies in ${city}:\n${cityP||"None listed"}`:"";
+      await callClaudeStream(`You are MediHub AI, a Nigerian healthcare navigator. Use the directory below to recommend specific hospitals or pharmacies by name. Be practical: tell them which facility to go to, why, what to say when they arrive, estimated cost in Naira, what to bring, and opening hours.${context}`,[{role:"user",content:`City: ${city}, Nigeria. Concern (${lang.label}): ${concern||"general checkup"}`}],acc=>setRaw(acc));
+    }catch(e){setErr(e.message);}setStreaming(false);
+  }
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <div className="card" style={{padding:16}}>
+        <p style={{fontSize:11,letterSpacing:1,color:T.teal,fontWeight:600,marginBottom:12}}>🤖 AI CARE NAVIGATOR</p>
+        <label style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,display:"block",marginBottom:8}}>🌍 LANGUAGE</label>
+        <LangPicker lang={lang} onChange={setLang}/>
+        <div style={{display:"flex",gap:7,overflowX:"auto",paddingBottom:8,marginTop:14,marginBottom:8}}>{["Lagos","Abuja","Kano","Port Harcourt"].map(c=><button key={c} className={`city-btn ${city===c?"on":""}`} onClick={()=>setCity(c)}>{c}</button>)}</div>
+        <input className="inp" placeholder="Or type your city…" value={city} onChange={e=>setCity(e.target.value)} style={{marginBottom:12}}/>
+        <div style={{display:"flex",gap:8}}>
+          <textarea className="inp" rows={3} placeholder={`What's your health concern in ${lang.label}…`} value={concern} onChange={e=>setConcern(e.target.value)} style={{resize:"none",flex:1}}/>
+          <MicBtn voice={v} size={40}/>
+        </div>
+        {v.recording&&<div style={{display:"flex",alignItems:"center",gap:8,marginTop:8,padding:"8px 12px",background:T.tealDim,borderRadius:9,border:`1px solid ${T.tealGlow}`}}><Wave/><span style={{fontSize:13,color:T.teal}}>Listening…</span></div>}
+        <button className="btn btn-p" onClick={find} disabled={!city.trim()||streaming} style={{width:"100%",marginTop:14,fontSize:15}}>{streaming?<><span className="spin-el"/>Finding best options…</>:"Find Best Care →"}</button>
+      </div>
+      {err&&<div style={{background:T.redDim,border:`1px solid #5a2a2a`,borderRadius:10,padding:"10px 14px",fontSize:13,color:T.red}}>⚠️ {err}</div>}
+      {(raw||streaming)&&<div className="card fade-up" style={{padding:16}}><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}><p style={{fontSize:11,color:T.teal,letterSpacing:1,fontWeight:600}}>AI RECOMMENDATION</p>{streaming&&<span className="spin-el"/>}</div><p style={{fontSize:14,lineHeight:1.8,whiteSpace:"pre-wrap"}}>{raw}{streaming&&<span className="streaming-indicator"/>}</p></div>}
+      {!raw&&!streaming&&!err&&<div className="card" style={{padding:16,background:"#001a0d",borderColor:"#1a4a2a"}}><p style={{fontSize:13,color:T.green,fontWeight:600,marginBottom:6}}>💡 How it works</p><p style={{fontSize:13,color:T.muted,lineHeight:1.7}}>Tell us your city and health concern. Our AI recommends the best hospital or pharmacy from the MediHub directory — with names, addresses, what to expect and estimated cost.</p></div>}
+    </div>
+  );
+}
+
+// ── PARTNER TAB ───────────────────────────────────────────────────────────────
+function PartnerTab() {
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      <div style={{background:"linear-gradient(135deg,#001a10,#0a001a)",border:`1px solid ${T.tealGlow}`,borderRadius:16,padding:20,textAlign:"center"}}>
+        <div style={{fontSize:44,marginBottom:10,animation:"float 3s ease-in-out infinite",display:"inline-block"}}>🤝</div>
+        <h2 style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:22,marginBottom:8,lineHeight:1.3}}>Partner with <span style={{color:T.teal}}>MediHub AI</span></h2>
+        <p style={{fontSize:14,color:T.muted,lineHeight:1.7}}>Get your hospital or pharmacy in front of thousands of patients actively looking for care in your city.</p>
+      </div>
+      <p style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600}}>WHY LIST ON MEDIHUB</p>
+      {[{icon:"📍",title:"Be Found First",desc:"Patients in your city searching for your specialties see your listing at the top."},{icon:"📞",title:"Direct Call & WhatsApp",desc:"One tap and patients call you directly. No middleman, no extra fees per call."},{icon:"✅",title:"Verified Badge",desc:"Build trust instantly. Our verification process confirms your credentials to patients."},{icon:"🤖",title:"AI Recommends You",desc:"When patients ask our AI for care in your city, we recommend listed facilities by name."},{icon:"📊",title:"Track Your Visibility",desc:"See how many patients viewed and clicked your listing every month."}].map((b,i)=>(
+        <div key={i} className="benefit-card fade-up" style={{animationDelay:`${i*60}ms`}}><span style={{fontSize:26,flexShrink:0}}>{b.icon}</span><div><p style={{fontWeight:600,fontSize:14,marginBottom:4}}>{b.title}</p><p style={{fontSize:13,color:T.muted,lineHeight:1.6}}>{b.desc}</p></div></div>
+      ))}
+      <p style={{fontSize:11,letterSpacing:1,color:T.muted,fontWeight:600,marginTop:4}}>WHAT PARTNERS SAY</p>
+      {[{quote:"Since listing on MediHub, we get 3–5 new patient calls every day from people who found us through the app.",name:"Dr. Adeyemi",role:"Medical Director, Lagos"},{quote:"The WhatsApp button alone tripled our pharmacy orders. Best decision we made this year.",name:"Pharm. Bello",role:"Owner, Abuja"}].map((t,i)=>(
+        <div key={i} className="testimony"><p style={{fontSize:13,color:T.text,lineHeight:1.7,fontStyle:"italic",marginBottom:8}}>"{t.quote}"</p><p style={{fontSize:12,fontWeight:600,color:T.teal}}>{t.name}</p><p style={{fontSize:11,color:T.muted}}>{t.role}</p></div>
+      ))}
+      <div style={{background:`linear-gradient(135deg,${T.card},${T.card2})`,border:`1px solid ${T.border}`,borderRadius:16,padding:20}}>
+        <p style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:18,marginBottom:6}}>Ready to get listed?</p>
+        <p style={{fontSize:14,color:T.muted,lineHeight:1.7,marginBottom:18}}>Contact us directly. We'll walk you through the options and set up your listing — usually within 24 hours.</p>
+        <div style={{display:"flex",flexDirection:"column",gap:10}}>
+          <a href={`tel:${CONTACT.phone}`} className="contact-method"><div style={{width:42,height:42,borderRadius:11,background:T.greenDim,border:"1px solid #2a5a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0}}>📞</div><div style={{flex:1}}><p style={{fontWeight:600,fontSize:14,color:T.text,marginBottom:2}}>Call Us</p><p style={{fontSize:14,color:T.green,fontWeight:600}}>{CONTACT.phone}</p><p style={{fontSize:11,color:T.muted}}>Mon–Sat, 8am–6pm</p></div><span style={{color:T.muted,fontSize:18}}>›</span></a>
+          <a href={`https://wa.me/${CONTACT.whatsapp}?text=Hello%20MediHub%2C%20I%20want%20to%20list%20my%20hospital%2Fpharmacy`} target="_blank" rel="noreferrer" className="contact-method"><div style={{width:42,height:42,borderRadius:11,background:"#1a2e1a",border:"1px solid #2a4a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0}}>💬</div><div style={{flex:1}}><p style={{fontWeight:600,fontSize:14,color:T.text,marginBottom:2}}>WhatsApp Us</p><p style={{fontSize:14,color:"#4ade80",fontWeight:600}}>{CONTACT.phone}</p><p style={{fontSize:11,color:T.muted}}>Fastest response — usually within 1 hour</p></div><span style={{color:T.muted,fontSize:18}}>›</span></a>
+          <a href={`mailto:${CONTACT.email}?subject=MediHub%20Listing%20Enquiry`} className="contact-method"><div style={{width:42,height:42,borderRadius:11,background:T.tealDim,border:`1px solid ${T.tealGlow}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0}}>📧</div><div style={{flex:1}}><p style={{fontWeight:600,fontSize:14,color:T.text,marginBottom:2}}>Email Us</p><p style={{fontSize:14,color:T.teal,fontWeight:600}}>{CONTACT.email}</p><p style={{fontSize:11,color:T.muted}}>We respond within 24 hours</p></div><span style={{color:T.muted,fontSize:18}}>›</span></a>
+        </div>
+      </div>
+      <div className="card" style={{padding:14,background:"#1a1a0d",borderColor:"#3a3a1a"}}>
+        <p style={{fontSize:12,color:"#a3a352",lineHeight:1.6}}>📌 We are currently expanding to Ibadan, Enugu, Benin City and Kaduna. Contact us to be first listed in your city.</p>
+      </div>
+    </div>
+  );
+}
+
+// ── ROOT ──────────────────────────────────────────────────────────────────────
+export default function App() {
+  const [onboarded,setOnboarded]=useState(false);
+  const [tab,setTab]=useState("symptom");
+  const [showPaywall,setShowPaywall]=useState(false);
+  const [showSuccess,setShowSuccess]=useState(null);
+  const [checksUsed,setChecksUsed]=useState(0);
+  const [isPremium,setIsPremium]=useState(false);
+
+  function handlePaySuccess(data){setShowPaywall(false);setIsPremium(true);setShowSuccess(data.plan);}
+
+  if(!onboarded)return(<><style>{fonts}{css}</style><Onboarding onDone={()=>setOnboarded(true)}/></>);
+
+  return(
+    <>
+      <style>{fonts}{css}</style>
+      <div style={{minHeight:"100vh",background:T.dark,maxWidth:480,margin:"0 auto",paddingBottom:40}}>
+        {/* Header */}
+        <div style={{padding:"16px 16px 0",position:"sticky",top:0,background:T.dark,zIndex:10}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+            <div style={{display:"flex",alignItems:"center",gap:10}}>
+              <div style={{width:42,height:42,borderRadius:13,background:`linear-gradient(135deg,${T.teal},#0096a0)`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,fontWeight:800,color:"#0d1117",fontFamily:"Syne,sans-serif",boxShadow:`0 0 18px ${T.tealGlow}`}}>M</div>
+              <div>
+                <div style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:16,color:T.text,lineHeight:1}}>MediHub <span style={{color:T.teal}}>AI</span></div>
+                <div style={{fontSize:10,color:T.muted,letterSpacing:1,marginTop:2}}>HEALTH TRIAGE · NIGERIA</div>
+              </div>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              {isPremium&&<span style={{fontSize:12,color:T.gold,fontWeight:600}}>👑 Premium</span>}
+              <div style={{display:"flex",alignItems:"center",gap:5,padding:"5px 11px",border:`1px solid ${T.border}`,borderRadius:20,fontSize:12,color:T.teal}}>
+                <span style={{width:7,height:7,borderRadius:"50%",background:T.teal,display:"inline-block",animation:"pulseRing 2s infinite"}}/>AI Live
+              </div>
+            </div>
+          </div>
+          {/* Scrollable tabs */}
+          <div style={{display:"flex",borderBottom:`1px solid ${T.border}`,overflowX:"auto"}}>
+            {TABS.map(t=><button key={t.id} className={`tab-btn ${tab===t.id?"on":""}`} onClick={()=>setTab(t.id)}>{t.icon} {t.label}</button>)}
+          </div>
+        </div>
+
+        <div style={{padding:"16px 16px"}}>
+          {tab==="symptom"   &&<SymptomTab checksUsed={checksUsed} onUseCheck={()=>setChecksUsed(c=>c+1)} isPremium={isPremium} onUpgrade={()=>setShowPaywall(true)}/>}
+          {tab==="meds"      &&<MedsTab/>}
+          {tab==="hospitals" &&<HospitalsTab/>}
+          {tab==="pharmacies"&&<PharmaciesTab/>}
+          {tab==="findcare"  &&<FindCareTab/>}
+          {tab==="partner"   &&<PartnerTab/>}
+        </div>
+      </div>
+      {showPaywall&&<PaywallSheet onClose={()=>setShowPaywall(false)} onSuccess={handlePaySuccess}/>}
+      {showSuccess&&<SuccessToast plan={showSuccess} onDone={()=>setShowSuccess(null)}/>}
+    </>
+  );
+}
